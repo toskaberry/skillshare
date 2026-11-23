@@ -1,0 +1,6 @@
+interface:
+  display_name: "文章写作"
+  short_description: "整稿写作、中文润色、素材访谈、逐段与分支共创，以及把解释重新讲清楚"
+  default_prompt: "使用 $article-writing，按我的范围写作、润色或共创；要求逐步选择时，等我选定再继续。"
+policy:
+  allow_implicit_invocation: true

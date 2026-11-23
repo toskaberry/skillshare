@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub CLI"
+  short_description: "通过本机 gh 核验 ACAurafly 并处理 GitHub Issue 与 PR"
+  default_prompt: "使用 $gh-cli 核验账号，并完成当前仓库的 GitHub 工作登记或 PR 操作。"
