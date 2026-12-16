@@ -3,6 +3,8 @@ name: orchestrator
 description: 用 Herdr (hc) 与按需稀疏/完整 git worktree 组织多 Agent 的三种工作模式（含主干直改快验、轻量稀疏隔离、标准多波次并行）、测试解耦分级验收、零工作树只读评审和独占冒烟，供 Coordinator 跨仓库派工与验收使用。
 ---
 
+<!-- Canonical source: C:\Users\admin\AppData\Roaming\skillshare\skills\orchestrator\SKILL.md (sync via `skillshare sync`). -->
+
 # Coordinator 派工与验收（通用版）
 
 作为 Coordinator（默认 Gemini / Antigravity），负责工作模式选择、任务拆分、按需计划辩论、波次编排、工作区隔离、边界核查与最终验收。
@@ -22,11 +24,11 @@ description: 用 Herdr (hc) 与按需稀疏/完整 git worktree 组织多 Agent 
 
 2. **模式 2 · 轻量稀疏隔离（小范围 / 独立文件改动默认）**
    - **适用**：只改少数独立文件或单一模块（如文档、Skills、流程工具、局部纯逻辑），无需完整重型工程，但需要干净隔离或发规范 PR（避免污染主工作区或干扰并行对话）。
-   - **流程**：使用 **L1 精准稀疏工作树**（仅检出目标文件 + 最小钩子闭包，不复制全仓数千文件）；折叠冗余波次为 1 波（单片或 2 路互斥并行）；跳过四轮跨模型辩论；执行 **Tier 1 局部精确测试** 与 **L0 零工作树只读评审**；SDD 仓库使用精简四件套。
+   - **流程**：使用 **L1 精准稀疏工作树**（仅检出目标文件 + 最小钩子闭包，不复制全仓数千文件）；折叠冗余波次为 1 波（单片或 2 路互斥并行）；跳过跨模型计划辩论；执行 **Tier 1 局部精确测试** 与 **L0 零工作树只读评审**；SDD 仓库使用精简四件套。
 
 3. **模式 3 · 标准多波次并行（大特性 / 跨模块 / 契约变更）**
    - **适用**：跨多个子系统、修改共享契约，或需要多 Worker 并行写不同模块。
-   - **流程**：完整 SDD + 按需四轮跨模型计划辩论 + Wave 1/2/3/4；实现切片默认优先 **L2 模块级稀疏工作树** + **Tier 1 局部精确测试**，合入集成分支后由 Coordinator 统一执行 **1 次 Tier 2 受影响模块回归**；仅在 Wave 4 全流程冒烟或重型跨仓联调时使用完整工作树（L3）或主环境。
+   - **流程**：完整 SDD + 按需分层跨模型计划辩论（1–2 轮 Delta 补丁） + Wave 1/2/3/4；实现切片默认优先 **L2 模块级稀疏工作树** + **Tier 1 局部精确测试**，合入集成分支后由 Coordinator 统一执行 **1 次 Tier 2 受影响模块回归**；仅在 Wave 4 全流程冒烟或重型跨仓联调时使用完整工作树（L3）或主环境。
 
 ## 工作区四级隔离（L0–L3）
 
@@ -51,15 +53,15 @@ description: 用 Herdr (hc) 与按需稀疏/完整 git worktree 组织多 Agent 
 1. **Stage 0 — 准备与接口先读（L0 零工作树）**
    - 核对任务/Issue 与目标基点 `<base_sha>`。涉及跨模块改动时，先派只读 Reader 梳理相关接口、契约与依赖边界。
    - 若仓库存在 `tooling/sdd.py` 且使用预置 Herdr 模板，首次在本机派工前运行 `python tooling/sdd.py sync-herdr`，并用 `python tooling/sdd.py sync-herdr --check` 和 `hc templates --json` 核对模板。
-2. **Stage 1–4 — 规格、按需四轮计划辩论与并行拆工**
-   - **四轮跨模型计划辩论（架构改造、跨模块设计、多方案权衡、高风险流程变更或用户要求规划讨论时必走；模式 2 轻量改动与已有明确方案时直接跳过）**：
-     - 先将 Stage 0 已核实事实汇总到共享 scratch 底稿（如 `dossier-<slug>.md`）。
-     - 执行 **Gemini（主 Agent）× GPT（`gpt-6.2-astra`，`model_reasoning_effort=max`）四轮交替辩论（共 8 个全新只读上下文环节，零修改仓库）**：
-       - **Round 1**：`1-A` Gemini 独立产出 v1 方案 → `1-B` GPT 对抗式审核与硬约束。
-       - **Round 2**：`2-A` GPT 吸收约束重写 v2 工程方案 → `2-B` Gemini 严格工程审校。
-       - **Round 3**：`3-A` Gemini 收敛 v3 方案 → `3-B` GPT 边界压测与 P0/P1 必改清单。
-       - **Round 4**：`4-A` GPT 闭环全部 P0/P1 输出 v4 终版候选 → `4-B` Gemini 独立终审签核。
-     - Gemini 侧 4 轮每次新开只读 `invoke_subagent`（`Model="inherit"`），GPT 侧 4 轮每次新开独立 Herdr Codex 终端（`-m gpt-6.2-astra -c "model_reasoning_effort=max"`），读完报告即 `hc kill` / `hc rm` 清理。Coordinator 汇总 `4-A` 与 `4-B` 定稿并回填计划文档。
+2. **Stage 1–4 — 规格、按需分层跨模型辩论与并行拆工**
+   - **分层跨模型计划辩论（并行事实摸底 + 机械预统计 + 复杂度预算 + 1–2 轮 Delta 补丁 + 按需短 Spike，零修改仓库）**：
+     - **0 轮（直接跳过）**：模式 2 轻量改动、单模块直给方案或已有明确设计。
+     - **1 轮（标准特性 / 中等复杂度默认）**：
+       1. **并行事实摸底与机械预统计**：先用本机脚本（秒级，优先直接跑 [preflight_dossier.py](./scripts/preflight_dossier.py)）算清涉及文件的字节数/20KB 裕量、全仓引用表与测试依赖清单并**直接内联成表格**；再按子系统派只读 Codex（`gpt-6.2-sol medium` 或 `gpt-6.3-astra medium`）核查关键逻辑依赖与可疑代码段，汇入共享底稿 `dossier-<slug>.md`。
+       2. **提案（含复杂度预算）**：新开 1 个全新只读 `invoke_subagent`（`Model="inherit"`）基于底稿产出精简方案，**必须显式声明复杂度预算**（禁止未经批准新增重型底层/渲染特性/自研引擎、单片改动 ≤ 8 文件、明确 Out of Scope）。
+       3. **Delta 代码级审计（GPT 1 轮，双向熔断）**：发包前必须过一遍 [delta-audit-preflight.md](./references/delta-audit-preflight.md) 门禁，确认底稿已内联全部机械证据表与争议代码段，并将**双向熔断块**写入 `max` brief（禁止全仓批量扫描、定点核验原则上 ≤ 10 次、缺机械事实标 `[MISSING_PREFLIGHT]` 快速回退而非自行补扫）。随后新开独立 Herdr Codex（`-m gpt-6.3-astra -c "model_reasoning_effort=max"`）专注高风险架构冲突、状态机/并发边界、安全绕过与 DAG 缺口压测（**严禁把字节统计/全仓 grep 清单/退役测试翻查等机械活塞进 `max` brief**）；**禁止全文重写**，只输出经实证的 `P0/P1` 补丁与应剔除的过度设计，读完即 `hc kill` / `hc rm`。
+       4. **Coordinator 直接合入定稿**：将全部已确认 `P0/P1` 补丁直接整合为最终架构文档并进入 SDD，**不再为纯补丁闭环再开额外全文重写轮**。
+     - **最多 2 轮 + 短 Spike（核心引擎 / 跨多子系统 / 强硬件耦合高风险特性）**：仅当第 1 轮 Delta 审计暴露出根本架构冲突（需重构主骨架）时，才加跑 1 轮“全新只读 Gemini 收敛 v2 + GPT 第 2 轮 Delta 压测”；对无法靠纯纸面定论的引擎/硬件假设（如时钟漂移、解码槽位、渲染分层），先做短代码/实机 Spike 拿实测数据再锁定规格，绝不用第 3–4 轮文档辩论替代实测。
    - 若仓库使用 `tooling/sdd.py`：运行 `python tooling/sdd.py new <slug> --issue <number>`（各 checkout 显式设置 `SPECIFY_FEATURE_DIRECTORY=specs/<id>`），按 `specify/clarify -> plan/checklist -> tasks/analyze` 明确 FR、所有权、依赖 DAG 与 **Tier 1 / Tier 2 分级验收命令**（仅 Coordinator 可修改 `specs/<id>/`）。
    - 通用仓库：在 scratch 目录撰写结构化 brief / checklist，明确功能目标、可写路径、零改动路径与 Tier 1/2 验收命令。
 3. **Stage 5 — 工作量评估门禁、按需稀疏工作树与并行实施**
@@ -67,7 +69,7 @@ description: 用 Herdr (hc) 与按需稀疏/完整 git worktree 组织多 Agent 
    - **严禁把可拆分任务打包塞给单个 Worker**：凡跨子系统、跨目录或可解耦为无重叠可写路径的工作，必须拆为多个独立稀疏/模块工作树并行派工（每片明确互斥可写路径）；无依赖的只读预检、环境审计、冲突探测须与写任务并行抢跑；共享热点文件单独指派唯一写者或最后集成。
    - 模式 2 轻量任务折叠为 1 波实施；模式 3 先集成 Wave 1（契约与地基）确认通过后再放行 Wave 2 并行实现。仅 Coordinator 可勾选有实测证据的任务并合入集成分支。
 4. **Stage 6 — L0 只读评审、并行修复、分级回归与收尾**
-   - 对集成 SHA 默认采用 **L0 零工作树**派只读 Reviewer 审阅 `git diff <base_sha>..<review_sha>`。
+   - 对集成 SHA 默认采用 **L0 零工作树**派只读 Reviewer 审阅 `git diff <base_sha>..<review_sha>`。发包前由 Coordinator 先跑确定性检查（可用 [preflight_dossier.py](./scripts/preflight_dossier.py) `--diff-stat <base_sha>..<review_sha>` 生成改动统计与体积裕量表，并附仓库静态门禁摘要）内联进 review brief；评审升级到 `high`/`max` 时同样写入 [delta-audit-preflight.md](./references/delta-audit-preflight.md) 双向熔断块。
    - 汇总问题后**严禁把多子系统或多组独立问题全堆给单一修复者**：仅当问题少（≤ 3 项且小型强耦合）或集中于同一热点文件时才交单一修复者；其余情况按无重叠路径拆为多个并行稀疏修复工作树，各片独立修复并复审至 PASS 后合入。
    - 合入后由 Coordinator 统一跑 1 次 **Tier 2 受影响模块回归**；仅在涉及运行时/画面/设备时按资源依赖派 **Tier 3 冒烟**。
    - 合入前核验：
@@ -81,19 +83,22 @@ Coordinator 固定保持 Gemini（Antigravity），被派工的 Codex Worker 按
 
 | 阶段 / 角色 | 推荐模型与档位 | 适用场景 |
 | --- | --- | --- |
-| Stage 2–3 · 四轮计划辩论（GPT 侧 4 轮） | `gpt-6.2-astra` (`max`) | 与全新上下文 Gemini 交替提案、对抗评审与边界压测，锁定高质量架构与拆工方案 |
-| Stage 0 · 接口先读 | `gpt-6.2-sol` (`medium`，复杂跨模块用 `high`) | 只读索引与接口文档，追求低成本与快启动 |
-| Wave 1 · 契约与地基 | 明确落地 `gpt-6.2-sol` (`high`)；复杂建模 `gpt-6.2-astra` (`high`) 或 `gpt-6.2-sol` (`max`) | 下游强依赖，复杂跨端契约演进宁稳勿返工 |
-| Wave 2 · 后端/算法/工具/纯逻辑 | 简单单测/脚手架 `gpt-6.2-sol` (`medium`)；常规模块 `high`；复杂算法/重构 `max` | 非视觉纯逻辑、脚本、工具与单测 |
-| Wave 2 · 前端 UI / 热点页集成 | `gpt-6.2-astra` (`high`) | UI、样式、交互与热点页集成 |
-| Wave 3 · 只读评审 | `gpt-6.2-astra` (`high`) | 强模型独立把关 FR、契约边界与隐蔽缺陷 |
-| Wave 3 · 修复者 | 简单修复 `gpt-6.2-sol` (`medium`/`high`)；疑难缺陷 `gpt-6.2-sol` (`max`) 或 `gpt-6.2-astra` (`high`) | 防止“强模型审出、低档改不动”反复拉扯 |
-| Wave 4 · 独占冒烟 | 默认 `gpt-6.2-sol` (`medium`/`high`)；UI 视觉验收/疑难排障 `gpt-6.2-astra` (`high`) | 常规命令与端口/设备核验不浪费高档额度 |
+| Stage 2–3 · 跨模型计划辩论（GPT 侧 1–2 轮 Delta 审计/压测） | `gpt-6.3-astra` (`max`) | 基于已内联预统计表的底稿与复杂度预算，对照关键代码做 P0/P1 Delta 架构/边界/安全审计（禁止全文重写与全仓机械扫描） |
+| Stage 0 · 接口先读（L0 只读） | `gpt-6.2-sol` (`medium`)；跨多模块复杂摸底 `gpt-6.3-astra` (`medium`) | 极轻量只读索引、接口文档与逻辑依赖摸底，最低成本快启动 |
+| Wave 1 · 契约与地基 | 常规地基 `gpt-6.3-astra` (`medium`)；复杂跨端契约/并发状态机 `gpt-6.3-astra` (`high`) | 下游强依赖，降低返工成本 |
+| Wave 2 · 后端/算法/工具/纯逻辑 | 极简文档/机械小改 `gpt-6.2-sol` (`medium`)；常规实现 `gpt-6.3-astra` (`medium`)；核心高风险逻辑 `gpt-6.3-astra` (`high`)；复杂跨模块重构/疑难算法 `gpt-6.3-astra` (`xhigh`) | 按复杂度选档，一次做对优于低档返工 |
+| Wave 2 · 前端 UI / 热点页集成 | `gpt-6.3-astra` (`high`) | UI、样式、交互与热点页集成 |
+| Wave 3 · L0 只读评审 | `gpt-6.3-astra` (`high`)（关键架构/安全硬审可升 `max`） | 强模型独立把关 FR、契约边界与隐蔽缺陷（机械检查由 Coordinator 预跑内联） |
+| Wave 3 · 修复者 | 常规修复 `gpt-6.3-astra` (`medium`)；疑难缺陷 `gpt-6.3-astra` (`high` / `xhigh`) | 防止“强模型审出、低档改不动”反复拉扯 |
+| Wave 4 · 独占冒烟 | 常规命令/端口/设备核验 `gpt-6.3-astra` (`medium`)；UI 视觉验收/疑难排障 `gpt-6.3-astra` (`high`) | 兼顾执行稳健性与额度成本 |
+
+> **帕累托路由红线（方案 B）**：禁用 `gpt-6.3-astra` (`low`)（同价能力明显低于 `gpt-6.2-sol medium`）与 `gpt-6.2-sol` (`high`/`max`)（同价被 `gpt-6.3-astra medium` 全面覆盖）；`xhigh` 为复杂重构与疑难排障性价比甜点，`max` 仅用于关键架构与安全硬审。**机械盘点严禁丢给 `max`/`xhigh`**，必须先由脚本（如 [preflight_dossier.py](./scripts/preflight_dossier.py)）或 `6.2-sol medium` / `astra medium` 预跑并内联进底稿，且 Brief 必须携带 [delta-audit-preflight.md](./references/delta-audit-preflight.md) 双向熔断块。
 
 ## 每次派工
 
 - **父地址**：在父终端取 `$HC_TERMINAL_ID`（PowerShell 为 `$env:HC_TERMINAL_ID`），确认是当前 Coordinator 地址后将字面值（如 `t1p`、`t3`）写入 UTF-8 scratch brief；子进程禁止自行展开 `$HC_TERMINAL_ID`。
 - **Brief 必备内容**：写明 `dispatch_id`、任务/Issue、角色、`base_sha`（评审附加 `review_sha`）、目标与验收项、接口回执、**可写路径**（含功能族测试白名单）、**零改动路径**、**Tier 1 局部验收命令**、报告路径及父地址（若使用 `sdd.py`，一并写明 `SPECIFY_FEATURE_DIRECTORY`）。所有 Worker 禁止再派子 Agent、重复接口先读、修改规格或改动零改动路径。
+- **确定性薄编排优先（若仓库提供）**：若仓库提供确定性编排 CLI（如 `python tooling/sdd.py orch {dispatch,status,verify,cleanup}`），优先用它托管冲突预检、建树、发包、只读状态对账（含 `launch_unknown`）、真实 Git/报告验收（支持 `--validation-base`）与带 `--merged-into` 的原子安全清理，减少手工拼命令漏步。
 - **派工前/验收前校验（实现 Worker 必跑）**：
   - 若仓库存在 `tooling/sdd.py`：运行 `python tooling/sdd.py dispatch-check`（按 `--help` 指定目标 worktree、基点与允许/禁止路径），非零须先处理并复验。
   - 通用仓库：派工前确认 worktree 干净且基点为 `<base_sha>`；验收前用 `git diff --name-only <base_sha>..HEAD` 确认仅改动可写路径。
@@ -108,4 +113,4 @@ Coordinator 固定保持 Gemini（Antigravity），被派工的 Codex Worker 按
     ```
   - Windows 模板启动要求 Herdr Core 的 PATH 中有 `sh`（如 Git `usr/bin`）；若报 `cannot start "sh"`，可在启动 Core 前配置 PATH（不得擅自重启用户 Core），或直接采用上方的 `-- codex` 启动方式。
 - **等待与回报**：保存返回的子终端 ID。Worker 完成后用 `hc send <parentAddress> "done dispatch=<id> sha=<sha> exit=0 report=<path>"` 回报（失败时附实际退出码）。父终端用 `hc wait --children any` 或 `hc wait --children all` 被动等待，并核对终态。
-- **合入与清理**：核查真实 diff、测试输出与提交 SHA 后才合入。确认资源释放后，对仍在运行的子终端依次执行 `hc kill <t>`、`hc rm <t>`；仅对独立工作树，确认已合入且 worktree 干净后执行 `python tooling/sdd.py worktree remove --path <wt> --branch <branch>`（或通用仓库 `git worktree remove <wt>`、`git branch -d <branch>`）。
+- **合入与清理**：核查真实 diff、测试输出与提交 SHA 后才合入。确认资源释放后，对仍在运行的子终端依次执行 `hc kill <t>`、`hc rm <t>`；仅对独立工作树，确认已合入且 worktree 干净后执行 `python tooling/sdd.py worktree remove --path <wt> --branch <branch> --merged-into <integration_branch>`（或有 `sdd.py orch` 时用 `orch cleanup <did> --merged-into <integration_branch>`；通用仓库用 `git worktree remove <wt>` 与 `git branch -d <branch>`）。
